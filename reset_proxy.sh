@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Script để reset HTTP proxy settings trên thiết bị Android qua ADB
-# Sử dụng khi WiFi bị lỗi "connected to device, can't provide internet"
+# Script to reset HTTP proxy settings on Android devices via ADB
+# Used when WiFi shows: "connected to device, can't provide internet"
 
 # Colors for output
 RED='\033[0;31m'
@@ -16,29 +16,29 @@ echo -e "${BLUE}Reset Android HTTP Proxy Settings${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Kiểm tra ADB
+# Check ADB availability
 if ! command -v adb &> /dev/null; then
-    echo -e "${RED}[ERROR] ADB không được tìm thấy${NC}"
-    echo -e "${YELLOW}Hãy cài đặt: sudo apt-get install android-tools-adb${NC}"
+    echo -e "${RED}[ERROR] ADB not found${NC}"
+    echo -e "${YELLOW}Install with: sudo apt-get install android-tools-adb${NC}"
     exit 1
 fi
 
-# Khởi động ADB server
+# Start ADB server
 adb start-server > /dev/null 2>&1
 
-# Lấy danh sách thiết bị
+# Get connected devices
 devices=$(adb devices | grep -v "List" | grep "device$" | awk '{print $1}')
 
 if [ -z "$devices" ]; then
-    echo -e "${YELLOW}[WARNING] Không tìm thấy thiết bị nào qua ADB${NC}"
-    echo -e "${YELLOW}Đảm bảo:${NC}"
-    echo "  1. USB debugging đã được bật trên thiết bị"
-    echo "  2. Thiết bị đã được kết nối qua USB"
-    echo "  3. Bạn đã cho phép máy tính này trên thiết bị"
+    echo -e "${YELLOW}[WARNING] No ADB devices found${NC}"
+    echo -e "${YELLOW}Make sure:${NC}"
+    echo "  1. USB debugging is enabled"
+    echo "  2. Device is connected via USB"
+    echo "  3. Computer is authorized on the device"
     exit 1
 fi
 
-# Chuyển đổi thành mảng
+# Convert to array
 device_array=()
 while IFS= read -r device; do
     if [ -n "$device" ]; then
@@ -46,18 +46,17 @@ while IFS= read -r device; do
     fi
 done <<< "$devices"
 
-# Nếu chỉ có 1 thiết bị, tự động chọn
+# Auto-select if only one device
 if [ ${#device_array[@]} -eq 1 ]; then
     SELECTED_DEVICE="${device_array[0]}"
-    echo -e "${BLUE}[INFO] Tìm thấy 1 thiết bị: $SELECTED_DEVICE${NC}"
+    echo -e "${BLUE}[INFO] One device detected: $SELECTED_DEVICE${NC}"
 else
-    # Cho phép chọn thiết bị
-    echo -e "${GREEN}[INFO] Tìm thấy ${#device_array[@]} thiết bị:${NC}"
+    echo -e "${GREEN}[INFO] ${#device_array[@]} devices detected:${NC}"
     echo ""
-    
-    local index=1
+
+    index=1
     for device in "${device_array[@]}"; do
-        local model=$(adb -s "$device" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+        model=$(adb -s "$device" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
         echo -e "  ${CYAN}[$index]${NC} $device"
         if [ -n "$model" ]; then
             echo -e "      Model: $model"
@@ -65,43 +64,43 @@ else
         echo ""
         ((index++))
     done
-    
-    echo -e "${BLUE}Chọn thiết bị (1-${#device_array[@]}):${NC} "
+
+    echo -e "${BLUE}Select device (1-${#device_array[@]}):${NC} "
     read -r selection
-    
+
     if ! [[ "$selection" =~ ^[0-9]+$ ]] || [ "$selection" -lt 1 ] || [ "$selection" -gt ${#device_array[@]} ]; then
-        echo -e "${RED}[ERROR] Lựa chọn không hợp lệ${NC}"
+        echo -e "${RED}[ERROR] Invalid selection${NC}"
         exit 1
     fi
-    
+
     SELECTED_DEVICE="${device_array[$((selection - 1))]}"
 fi
 
 echo ""
-echo -e "${BLUE}[INFO] Đang reset proxy settings trên thiết bị: $SELECTED_DEVICE${NC}"
+echo -e "${BLUE}[INFO] Resetting proxy settings on device: $SELECTED_DEVICE${NC}"
 
-# Kiểm tra proxy hiện tại
+# Check current proxy
 current_proxy=$(adb -s "$SELECTED_DEVICE" shell settings get global http_proxy 2>/dev/null | tr -d '\r')
 
 if [ "$current_proxy" = "null" ] || [ -z "$current_proxy" ]; then
-    echo -e "${GREEN}[INFO] Không có proxy nào được cấu hình${NC}"
+    echo -e "${GREEN}[INFO] No proxy is currently configured${NC}"
 else
-    echo -e "${YELLOW}[INFO] Proxy hiện tại: $current_proxy${NC}"
+    echo -e "${YELLOW}[INFO] Current proxy: $current_proxy${NC}"
 fi
 
-# Xóa port forwarding trước (nếu có)
-echo -e "${BLUE}[INFO] Đang xóa port forwarding...${NC}"
+# Remove port forwarding (if any)
+echo -e "${BLUE}[INFO] Removing port forwarding...${NC}"
 adb -s "$SELECTED_DEVICE" reverse --remove-all 2>/dev/null
-echo -e "${GREEN}[SUCCESS] Đã xóa port forwarding${NC}"
+echo -e "${GREEN}[SUCCESS] Port forwarding removed${NC}"
 
-# Xóa proxy settings (thử nhiều phương pháp cho Android 13+)
-echo -e "${BLUE}[INFO] Đang xóa proxy settings (Android 13+ compatible)...${NC}"
+# Remove proxy settings (Android 13+ compatible)
+echo -e "${BLUE}[INFO] Clearing proxy settings (Android 13+ compatible)...${NC}"
 
 # Method 1: Delete
 adb -s "$SELECTED_DEVICE" shell settings delete global http_proxy 2>/dev/null
 sleep 0.5
 
-# Method 2: Set to empty value (for Android 13+)
+# Method 2: Set empty value
 adb -s "$SELECTED_DEVICE" shell settings put global http_proxy :0 2>/dev/null
 sleep 0.5
 
@@ -109,38 +108,36 @@ sleep 0.5
 adb -s "$SELECTED_DEVICE" shell settings delete global http_proxy 2>/dev/null
 sleep 0.5
 
-# Xác nhận
+# Verify
 new_proxy=$(adb -s "$SELECTED_DEVICE" shell settings get global http_proxy 2>/dev/null | tr -d '\r' | tr -d '\n')
 if [ "$new_proxy" = "null" ] || [ -z "$new_proxy" ] || [ "$new_proxy" = ":0" ]; then
-    echo -e "${GREEN}[SUCCESS] Đã xóa proxy settings${NC}"
+    echo -e "${GREEN}[SUCCESS] Proxy settings cleared${NC}"
 else
-    echo -e "${YELLOW}[WARNING] Proxy vẫn còn: $new_proxy, thử phương pháp khác...${NC}"
-    # Try setting to empty string
+    echo -e "${YELLOW}[WARNING] Proxy still exists: $new_proxy, trying alternative method...${NC}"
     adb -s "$SELECTED_DEVICE" shell settings put global http_proxy "" 2>/dev/null
     sleep 1
     new_proxy=$(adb -s "$SELECTED_DEVICE" shell settings get global http_proxy 2>/dev/null | tr -d '\r' | tr -d '\n')
     if [ "$new_proxy" = "null" ] || [ -z "$new_proxy" ]; then
-        echo -e "${GREEN}[SUCCESS] Đã xóa proxy settings${NC}"
+        echo -e "${GREEN}[SUCCESS] Proxy settings cleared${NC}"
     else
-        echo -e "${RED}[ERROR] Không thể xóa proxy settings hoàn toàn: $new_proxy${NC}"
-        echo -e "${YELLOW}[INFO] Thử khởi động lại thiết bị${NC}"
+        echo -e "${RED}[ERROR] Failed to completely clear proxy settings: $new_proxy${NC}"
+        echo -e "${YELLOW}[INFO] Try rebooting the device${NC}"
     fi
 fi
 
-# Xác nhận lại
+# Final verification
 new_proxy=$(adb -s "$SELECTED_DEVICE" shell settings get global http_proxy 2>/dev/null | tr -d '\r' | tr -d '\n')
 if [ "$new_proxy" = "null" ] || [ -z "$new_proxy" ]; then
-    echo -e "${GREEN}[SUCCESS] Proxy đã được reset thành công!${NC}"
+    echo -e "${GREEN}[SUCCESS] Proxy reset completed successfully!${NC}"
     echo ""
-    echo -e "${YELLOW}[NOTE] Bạn có thể cần:${NC}"
-    echo "  1. Tắt và bật lại WiFi trên thiết bị"
-    echo "  2. Hoặc kết nối lại mạng WiFi"
-    echo "  3. Hoặc khởi động lại thiết bị"
+    echo -e "${YELLOW}[NOTE] You may need to:${NC}"
+    echo "  1. Toggle WiFi off and on"
+    echo "  2. Reconnect to the WiFi network"
+    echo "  3. Reboot the device"
 else
-    echo -e "${YELLOW}[WARNING] Proxy vẫn còn: $new_proxy${NC}"
-    echo -e "${YELLOW}Thử khởi động lại thiết bị${NC}"
+    echo -e "${YELLOW}[WARNING] Proxy still present: $new_proxy${NC}"
+    echo -e "${YELLOW}Try rebooting the device${NC}"
 fi
 
 echo ""
-echo -e "${GREEN}Hoàn tất!${NC}"
-
+echo -e "${GREEN}Done!${NC}"
